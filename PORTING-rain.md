@@ -618,3 +618,5 @@ Patch 1057 selects FT8006S when `raintouch=2`. It reuses the Rain GPI DMA SPI tr
 The target boot configuration keeps `gpu=1` and `metal=1`. The accelerated text artifact remains open. Touch functionality awaits on-device verification.
 
 Private CI run 49602757029 was cancelled in the ARM runner queue. Intel run 49605868632 was cancelled before XNU compilation, while Homebrew built updated dependencies from source. The Intel workflow uses the runner's installed jq, CMake and Ninja, passes the configured macOS version without invoking the interactive Gum menu, and compiles with Xcode directly for the first build.
+
+Intel CI run 49609875382 passed for commit 4d4569fff9a50920071c2806df356dddbfb9d7b8. The kernel artifact checksum matched before packing the Android v4 test image with the 2.5 GiB Rain device tree. Local image ios-rain-1057-ft8006s-boot.img is 17,862,656 bytes and has SHA-256 fabf9662991c51a8fb82f24b33cf49555295c4caceebfdb369b9581e62571a41. The packed image contains the local TouchFTS blob and the raintouch=2 gpu=1 metal=1 flags. Hardware verification is pending.
