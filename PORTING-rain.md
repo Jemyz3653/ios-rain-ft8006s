@@ -622,3 +622,5 @@ Private CI run 49602757029 was cancelled in the ARM runner queue. Intel run 4960
 Intel CI run 49609875382 passed for commit 4d4569fff9a50920071c2806df356dddbfb9d7b8. The kernel artifact checksum matched before packing the Android v4 test image with the 2.5 GiB Rain device tree. Local image ios-rain-1057-ft8006s-boot.img is 17,862,656 bytes and has SHA-256 fabf9662991c51a8fb82f24b33cf49555295c4caceebfdb369b9581e62571a41. The packed image contains the local TouchFTS blob and the raintouch=2 gpu=1 metal=1 flags. Hardware verification is pending.
 
 The temporary test boot reported OKAY for both image transfer and boot. Windows enumerated Sweet iOS USB Ethernet after the boot and reported device problem code 28. Touch response and accelerated lock-screen text still require a test on the phone.
+
+The device owner observed the iOS lock screen with readable digits and no text noise during the accelerated FT8006S test. Touch did not respond. The next diagnostic is to read the persistent console ring through temporary recovery and identify the first FT8006S failure on hardware.
