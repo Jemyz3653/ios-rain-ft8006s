@@ -626,3 +626,5 @@ The temporary test boot reported OKAY for both image transfer and boot. Windows 
 The device owner observed the iOS lock screen with readable digits and no text noise during the accelerated FT8006S test. Touch did not respond. The next diagnostic is to read the persistent console ring through temporary recovery and identify the first FT8006S failure on hardware.
 
 Fastboot accepted a temporary TWRP 3.7.1 fog boot for the log read. Windows has not enumerated the phone in recovery ADB, so the persistent console ring has yet to be read.
+
+The device owner confirmed that the TWRP menu opened, reconnected USB and tried resetting the recovery USB configuration. Windows still did not enumerate the Redmi through ADB. A read-only recovery-terminal command for the final 1025 blocks of userdata was provided to obtain the FT8006S lines without USB.
