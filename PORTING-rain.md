@@ -628,3 +628,7 @@ The device owner observed the iOS lock screen with readable digits and no text n
 Fastboot accepted a temporary TWRP 3.7.1 fog boot for the log read. Windows has not enumerated the phone in recovery ADB, so the persistent console ring has yet to be read.
 
 The device owner confirmed that the TWRP menu opened, reconnected USB and tried resetting the recovery USB configuration. Windows still did not enumerate the Redmi through ADB. A read-only recovery-terminal command for the final 1025 blocks of userdata was provided to obtain the FT8006S lines without USB.
+
+The recovery ADB connection briefly appeared after enabling ADB in the TWRP terminal. Its read-only dump of the last 1025 blocks produced persistent console flush 66. Patch 1057 reported a ROM identification failure before any PRAM load, followed by input unavailable. The original log did not distinguish an SPI error or rejected CRC from a different valid ID.
+
+The follow-up to 1057 tries the Linux driver's 55 aa identification sequence as well as its 55 download sync, on separate resets with the Linux 12 ms command timing. It reports rejected ROM packets and reset GPIO state. Firmware transfer remains gated on a validated 8642 ROM response. Hardware verification is pending.

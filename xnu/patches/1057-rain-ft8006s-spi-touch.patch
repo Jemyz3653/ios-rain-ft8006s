@@ -49,7 +49,7 @@ diff --git a/bsd/dev/rain_fts8006s_impl.h b/bsd/dev/rain_fts8006s_impl.h
 new file mode 100644
 --- /dev/null
 +++ b/bsd/dev/rain_fts8006s_impl.h
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,363 @@
 +/*
 + * Redmi 10C Xinli FT8006S_AB touch panel. This file is included by
 + * sweet_touch.c and uses its QUP0 SE0 GPI SPI transport and HID reporter.
@@ -62,6 +62,8 @@ new file mode 100644
 +	RAIN_FTS_REG_CHIP_LOW = 0x9f,
 +	RAIN_FTS_REG_CONTACTS = 0x01,
 +	RAIN_FTS_ROM_SYNC = 0x55,
++	RAIN_FTS_ROM_SYNC_SECOND = 0xaa,
++	RAIN_FTS_ROM_DELAY_US = 12000,
 +	RAIN_FTS_ROM_READ_ID = 0x90,
 +	RAIN_FTS_ROM_ADDRESS = 0xad,
 +	RAIN_FTS_ROM_WRITE_PRAM = 0xae,
@@ -120,9 +122,10 @@ new file mode 100644
 +		memcpy(rain_fts_tx + RAIN_FTS_DATA, write_data, length);
 +	}
 +
++	int error = 0;
 +	for (unsigned attempt = 0; attempt < 3; attempt++) {
 +		memset(rain_fts_rx, 0, size);
-+		int error = rain_spi(RAIN_OP_FULL, rain_fts_tx, rain_fts_rx, size);
++		error = rain_spi(RAIN_OP_FULL, rain_fts_tx, rain_fts_rx, size);
 +		delay(150);
 +		if (error || (rain_fts_rx[3] & 0xa0u)) {
 +			continue;
@@ -137,6 +140,14 @@ new file mode 100644
 +			memcpy(read_data, body, length);
 +		}
 +		return true;
++	}
++	if (command == RAIN_FTS_ROM_READ_ID) {
++		printf("RAIN FT8006S: ROM read failed: SPI %d status %02x data %02x%02x CRC %02x%02x\n",
++		    error, rain_fts_rx[3], rain_fts_rx[7], rain_fts_rx[8],
++		    rain_fts_rx[9], rain_fts_rx[10]);
++	} else if (command == RAIN_FTS_ROM_SYNC) {
++		printf("RAIN FT8006S: ROM sync with %u data bytes failed: SPI %d status %02x\n",
++		    length, error, rain_fts_rx[3]);
 +	}
 +	return false;
 +}
@@ -165,25 +176,35 @@ new file mode 100644
 +static bool
 +rain_fts_enter_rom(void)
 +{
-+	/* Only the verified panel's reset pin is toggled. Leave the rails alone. */
-+	for (unsigned reset = 0; reset < 2; reset++) {
-+		touch_gpio(TOUCH_PIN_RESET, 0, 3, 3, true, false);
-+		touch_wait(5);
-+		touch_gpio(TOUCH_PIN_RESET, 0, 3, 3, true, true);
-+		touch_wait(12);
++	/* Linux probes with 55 aa and enters download mode with 55 alone. */
++	const uint8_t sync_second = RAIN_FTS_ROM_SYNC_SECOND;
++	for (unsigned reset = 0; reset < 4; reset++) {
++		bool paired_sync = (reset & 1u) == 0;
++		const uint8_t *sync = paired_sync ? &sync_second : NULL;
++		const unsigned sync_size = paired_sync ? 1u : 0u;
 +
-+		for (unsigned attempt = 0; attempt < 5; attempt++) {
++		touch_gpio(TOUCH_PIN_RESET, 0, 3, 3, true, false);
++		touch_wait(1);
++		uint32_t low = touch_rd(st.west, TOUCH_GPIO_IO(TOUCH_PIN_RESET)) & 3u;
++		touch_gpio(TOUCH_PIN_RESET, 0, 3, 3, true, true);
++		uint32_t high = touch_rd(st.west, TOUCH_GPIO_IO(TOUCH_PIN_RESET)) & 3u;
++		delay(RAIN_FTS_ROM_DELAY_US);
++
++		for (unsigned attempt = 0; attempt < 3; attempt++) {
 +			uint8_t id[2];
-+			if (!rain_fts_write(RAIN_FTS_ROM_SYNC, NULL, 0)) {
-+				touch_wait(12);
++			bool sent = rain_fts_write(RAIN_FTS_ROM_SYNC, sync, sync_size);
++			delay(RAIN_FTS_ROM_DELAY_US);
++			if (!sent || !rain_fts_read(RAIN_FTS_ROM_READ_ID, id, sizeof(id))) {
 +				continue;
 +			}
-+			touch_wait(12);
-+			if (rain_fts_read(RAIN_FTS_ROM_READ_ID, id, sizeof(id)) &&
-+			    id[0] == 0x86 && id[1] == 0x42) {
++			printf("RAIN FT8006S: ROM ID %02x%02x with %s sync\n",
++			    id[0], id[1], paired_sync ? "55 aa" : "55");
++			if (id[0] == 0x86 && id[1] == 0x42) {
 +				return true;
 +			}
 +		}
++		printf("RAIN FT8006S: %s ROM sync did not identify controller; reset GPIO %u -> %u\n",
++		    paired_sync ? "55 aa" : "55", low, high);
 +	}
 +	return false;
 +}
@@ -267,7 +288,7 @@ new file mode 100644
 +	}
 +
 +	if (!rain_fts_enter_rom()) {
-+		printf("RAIN FT8006S: ROM ID did not match 8642\n");
++		printf("RAIN FT8006S: ROM identification failed; expected 8642\n");
 +		return false;
 +	}
 +	for (unsigned offset = 0; offset < length;) {
