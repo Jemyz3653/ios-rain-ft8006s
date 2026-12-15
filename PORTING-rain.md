@@ -611,7 +611,7 @@ downloads TrollStore.tar from GitHub), then install IPAs from Files/Safari. Unte
 
 ## Xinli FT8006S SPI bring-up
 
-The Redmi reports fts_ts on QUP0 SE0 SPI, controller ID 8642 and a 720×1650 coordinate range. Its Android overlay specifies reset GPIO 86 and IRQ GPIO 80. The Novatek probe stopped on this handset. An iOS 16.7.16 lock screen was observed with touch disabled. Software rendering removed noise from the lock screen text during the comparison run.
+The Redmi reports fts_ts on QUP0 SE0 SPI. Its stock driver describes the 8642 family and the physical controller returns ROM ID 8632. It has a 720×1650 coordinate range. Its Android overlay specifies reset GPIO 86 and IRQ GPIO 80. The Novatek probe stopped on this handset. An iOS 16.7.16 lock screen was observed with touch disabled. Software rendering removed noise from the lock screen text during the comparison run.
 
 Patch 1057 selects FT8006S when `raintouch=2`. It reuses the Rain GPI DMA SPI transport and HID reporter. It checks SPI response CRC and contact IDs, and retries volatile PRAM bring-up after panel wake or controller loss. The boot shim supplies the handset's factory firmware as a local `TouchFTS` blob. The driver requires a matching ROM ID and PRAM checksum before starting it. No device dumps or firmware blobs are included in this repository.
 
@@ -634,3 +634,7 @@ The recovery ADB connection briefly appeared after enabling ADB in the TWRP term
 The follow-up to 1057 tries the Linux driver's 55 aa identification sequence as well as its 55 download sync, on separate resets with the Linux 12 ms command timing. It reports rejected ROM packets and reset GPIO state. Firmware transfer remains gated on a validated 8642 ROM response. Hardware verification is pending.
 
 Intel CI run 49621721777 passed for commit 4c0f6a313563ba16c3a6317592558cfb25c43589. The XNU patch also applied to the reference tree and the host protocol checks passed for both sync sequences, timing, invalid ID and invalid CRC. Local image ios-rain-1057-ft8006s-rom-boot.img is 17,862,656 bytes. SHA-256 is 5ad649e56bdd93e665e4274b8785a7b012f0a84feef78299db2853d4baf5a639. The packed image contains the updated ROM diagnostics, the verified local Xinli firmware and raintouch=2 gpu=1 metal=1. The updated image still awaits a device test.
+
+The follow-up image 5ad649e5 temporarily booted to the iOS lock screen. Touch did not respond. Persistent log flush 24 showed CRC-valid ROM ID 8632 with both sync sequences and confirmed the reset GPIO transition. The TWRP kernel on the same handset identified a Xinli FT8006S and reported a successful download of focaltech_ts_fw_xinli.bin, 63444 PRAM bytes, to ROM 8632 using its 8642 family settings. The initial assumption of physical ROM ID 8642 was incorrect.
+
+The next revision accepts 8632 and 8642 for Xinli ROM and application identity, retains CRC and PRAM ECC validation and logs the ECC result on failure. The firmware remains local and loads into volatile PRAM.

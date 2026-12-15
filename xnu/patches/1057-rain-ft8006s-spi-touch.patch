@@ -49,9 +49,9 @@ diff --git a/bsd/dev/rain_fts8006s_impl.h b/bsd/dev/rain_fts8006s_impl.h
 new file mode 100644
 --- /dev/null
 +++ b/bsd/dev/rain_fts8006s_impl.h
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,380 @@
 +/*
-+ * Redmi 10C Xinli FT8006S_AB touch panel. This file is included by
++ * Redmi 10C Xinli FT8006S touch panel. This file is included by
 + * sweet_touch.c and uses its QUP0 SE0 GPI SPI transport and HID reporter.
 + * Protocol reference: the Redmi 10C Linux ft8006s_spi driver.
 + * The controller firmware, if supplied, is loaded into volatile PRAM only.
@@ -164,13 +164,20 @@ new file mode 100644
 +	return rain_fts_transfer(command, data, NULL, length);
 +}
 +
++/* The Xinli driver uses the same firmware for both FT8006S IDs. */
++static bool
++rain_fts_is_supported_id(uint8_t high, uint8_t low)
++{
++	return high == 0x86 && (low == 0x32 || low == 0x42);
++}
++
 +static bool
 +rain_fts_ready(void)
 +{
 +	uint8_t high, low;
 +	return rain_fts_read(RAIN_FTS_REG_CHIP_HIGH, &high, 1) &&
 +	    rain_fts_read(RAIN_FTS_REG_CHIP_LOW, &low, 1) &&
-+	    high == 0x86 && low == 0x42;
++	    rain_fts_is_supported_id(high, low);
 +}
 +
 +static bool
@@ -199,7 +206,7 @@ new file mode 100644
 +			}
 +			printf("RAIN FT8006S: ROM ID %02x%02x with %s sync\n",
 +			    id[0], id[1], paired_sync ? "55 aa" : "55");
-+			if (id[0] == 0x86 && id[1] == 0x42) {
++			if (rain_fts_is_supported_id(id[0], id[1])) {
 +				return true;
 +			}
 +		}
@@ -230,11 +237,20 @@ new file mode 100644
 +				uint16_t word = ((uint16_t)firmware[j] << 8) | firmware[j + 1];
 +				expected = rain_fts_checksum_step(expected ^ word, 16);
 +			}
-+			return rain_fts_read(RAIN_FTS_ROM_CHECKSUM_READ, reply, sizeof(reply)) &&
-+			    expected == (((uint16_t)reply[0] << 8) | reply[1]);
++			if (!rain_fts_read(RAIN_FTS_ROM_CHECKSUM_READ, reply, sizeof(reply))) {
++				printf("RAIN FT8006S: failed to read PRAM ECC\n");
++				return false;
++			}
++			uint16_t actual = ((uint16_t)reply[0] << 8) | reply[1];
++			if (actual != expected) {
++				printf("RAIN FT8006S: PRAM ECC expected %04x, got %04x\n", expected, actual);
++				return false;
++			}
++			return true;
 +		}
 +		touch_wait(1);
 +	}
++	printf("RAIN FT8006S: PRAM ECC did not finish\n");
 +	return false;
 +}
 +
@@ -288,9 +304,10 @@ new file mode 100644
 +	}
 +
 +	if (!rain_fts_enter_rom()) {
-+		printf("RAIN FT8006S: ROM identification failed; expected 8642\n");
++		printf("RAIN FT8006S: ROM identification failed; expected 8632 or 8642\n");
 +		return false;
 +	}
++	printf("RAIN FT8006S: loading %u bytes into PRAM\n", length);
 +	for (unsigned offset = 0; offset < length;) {
 +		const uint8_t address_bytes[3] = {
 +			(uint8_t)(offset >> 16), (uint8_t)(offset >> 8), (uint8_t)offset,
