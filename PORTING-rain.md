@@ -624,3 +624,5 @@ Intel CI run 49609875382 passed for commit 4d4569fff9a50920071c2806df356dddbfb9d
 The temporary test boot reported OKAY for both image transfer and boot. Windows enumerated Sweet iOS USB Ethernet after the boot and reported device problem code 28. Touch response and accelerated lock-screen text still require a test on the phone.
 
 The device owner observed the iOS lock screen with readable digits and no text noise during the accelerated FT8006S test. Touch did not respond. The next diagnostic is to read the persistent console ring through temporary recovery and identify the first FT8006S failure on hardware.
+
+Fastboot accepted a temporary TWRP 3.7.1 fog boot for the log read. Windows has not enumerated the phone in recovery ADB, so the persistent console ring has yet to be read.
