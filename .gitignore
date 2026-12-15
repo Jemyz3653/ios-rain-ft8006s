@@ -1,0 +1,24 @@
+# device dumps: persist/modemst/fsg hold IMEI + calibration; live DT holds the serial
+backup/
+dtb/
+recovery/
+# third-party/Apple sources fetched for reading
+research/
+shim/out/
+xnu/out/
+xnu/out-*/
+__pycache__/
+
+# rain (Redmi 10C) build outputs: large, and payloads may carry vendor firmware
+build-rain/payload*.bin
+build-rain/*.img
+build-rain/*.log
+build-rain/work/**/t
+build-rain/work/**/test
+build-rain/work/**/*.o
+build-rain/work/*/check/
+build-rain/work/tree/
+build-rain/work/test/test9*
+build-rain/work/**/t11
+build-rain/logs/
+build-rain/apps/

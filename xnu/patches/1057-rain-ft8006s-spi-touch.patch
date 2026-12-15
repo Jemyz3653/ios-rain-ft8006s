@@ -1,0 +1,394 @@
+diff --git a/bsd/dev/sweet_touch.c b/bsd/dev/sweet_touch.c
+--- a/bsd/dev/sweet_touch.c
++++ b/bsd/dev/sweet_touch.c
+@@ -102,7 +102,7 @@
+ 	uint8_t s_raw[12];
+ } st;
+ static int touch_sleep_chan;
+-static int rain_touch_on;      /* boot-arg raintouch=1: Novatek SPI probe (rain) */
++static int rain_touch_on;      /* raintouch=1: Novatek, raintouch=2: FT8006S */
+ 
+ static uint32_t
+ touch_rd(vm_offset_t base, uint32_t off)
+@@ -1772,6 +1772,10 @@
+ 		(void)rain_spi(RAIN_OP_FULL, pat, rg.lb, sizeof(pat));
+ 		rg.loopback = false;
+ 	}
++	if (rain_touch_on == 2) {
++		rn.stage = "focaltech spi ready";
++		return;
++	}
+ 	rn.stage = "nvt eng reset";
+ 	int e = rain_nvt_write(RAIN_NVT_ENGRST, 0x5a);
+ 	if (e) {
+@@ -1872,6 +1876,8 @@
+ 	    nf.t3_first[12], nf.t3_first[13], nf.t3_first[14], nf.t3_first[15], nf.t3_first[16], nf.t3_first[17]);
+ }
+ 
++#include "rain_fts8006s_impl.h"
++
+ static void
+ touch_thread(void *arg, wait_result_t result)
+ {
+@@ -1889,6 +1895,14 @@
+ 		uint32_t stop = 0;
+ 		(void)PE_parse_boot_argn("raintouchpanic", &stop, sizeof(stop));
+ 		rain_touch_probe();
++		if (rain_touch_on == 2) {
++			if (rn.err) {
++				printf("RAIN FT8006S: SPI setup failed at %s (%d)\n", rn.stage, rn.err);
++			} else {
++				rain_fts_run();
++			}
++			goto out;
++		}
+ 		if (rn.err || !nf.wrote || stop == 1) {
+ 			rain_touch_report();    /* panics with every reading */
+ 		}
+diff --git a/bsd/dev/rain_fts8006s_impl.h b/bsd/dev/rain_fts8006s_impl.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/rain_fts8006s_impl.h
+@@ -0,0 +1,342 @@
++/*
++ * Redmi 10C Xinli FT8006S_AB touch panel. This file is included by
++ * sweet_touch.c and uses its QUP0 SE0 GPI SPI transport and HID reporter.
++ * Protocol reference: the Redmi 10C Linux ft8006s_spi driver.
++ * The controller firmware, if supplied, is loaded into volatile PRAM only.
++ */
++
++enum {
++	RAIN_FTS_REG_CHIP_HIGH = 0xa3,
++	RAIN_FTS_REG_CHIP_LOW = 0x9f,
++	RAIN_FTS_REG_CONTACTS = 0x01,
++	RAIN_FTS_ROM_SYNC = 0x55,
++	RAIN_FTS_ROM_READ_ID = 0x90,
++	RAIN_FTS_ROM_ADDRESS = 0xad,
++	RAIN_FTS_ROM_WRITE_PRAM = 0xae,
++	RAIN_FTS_ROM_CHECKSUM = 0xcc,
++	RAIN_FTS_ROM_CHECKSUM_READ = 0xcd,
++	RAIN_FTS_ROM_CHECKSUM_STATUS = 0xce,
++	RAIN_FTS_ROM_START_PRAM = 0x08,
++	RAIN_FTS_HEADER = 4,
++	RAIN_FTS_DATA = 7,
++	RAIN_FTS_CHUNK = 1024,
++	RAIN_FTS_MAX_PRAM = 64 * 1024,
++	RAIN_FTS_FW_INFO = 0x100,
++	RAIN_FTS_COORDINATES = 6,
++	RAIN_FTS_REPORT_SIZE = 2 + TOUCH_MAX * RAIN_FTS_COORDINATES,
++};
++
++static uint8_t rain_fts_tx[RAIN_FTS_DATA + RAIN_FTS_CHUNK + 2];
++static uint8_t rain_fts_rx[RAIN_FTS_DATA + RAIN_FTS_CHUNK + 2];
++static const uint8_t *rain_fts_firmware;
++static unsigned rain_fts_firmware_size;
++
++static uint16_t
++rain_fts_checksum_step(uint16_t value, unsigned bits)
++{
++	for (unsigned bit = 0; bit < bits; bit++) {
++		value = (value >> 1) ^ ((value & 1u) ? 0x8408u : 0u);
++	}
++	return value;
++}
++
++static uint16_t
++rain_fts_crc(const uint8_t *data, unsigned length)
++{
++	uint16_t crc = 0xffffu;
++	for (unsigned i = 0; i < length; i++) {
++		crc = rain_fts_checksum_step(crc ^ data[i], 8);
++	}
++	return crc;
++}
++
++static bool
++rain_fts_transfer(uint8_t command, const uint8_t *write_data, uint8_t *read_data,
++    unsigned length)
++{
++	if (length > RAIN_FTS_CHUNK || (length && !write_data && !read_data)) {
++		return false;
++	}
++	const unsigned size = read_data ? RAIN_FTS_DATA + length + 2u :
++	    (length ? RAIN_FTS_DATA + length : RAIN_FTS_HEADER);
++	memset(rain_fts_tx, 0, size);
++	rain_fts_tx[0] = command;
++	rain_fts_tx[1] = read_data ? 0xa0 : 0;
++	rain_fts_tx[2] = (uint8_t)(length >> 8);
++	rain_fts_tx[3] = (uint8_t)length;
++	if (write_data && length) {
++		memcpy(rain_fts_tx + RAIN_FTS_DATA, write_data, length);
++	}
++
++	for (unsigned attempt = 0; attempt < 3; attempt++) {
++		memset(rain_fts_rx, 0, size);
++		int error = rain_spi(RAIN_OP_FULL, rain_fts_tx, rain_fts_rx, size);
++		delay(150);
++		if (error || (rain_fts_rx[3] & 0xa0u)) {
++			continue;
++		}
++		if (read_data) {
++			const uint8_t *body = rain_fts_rx + RAIN_FTS_DATA;
++			uint16_t received = (uint16_t)body[length] |
++			    ((uint16_t)body[length + 1] << 8);
++			if (rain_fts_crc(body, length) != received) {
++				continue;
++			}
++			memcpy(read_data, body, length);
++		}
++		return true;
++	}
++	return false;
++}
++
++static bool
++rain_fts_read(uint8_t command, uint8_t *data, unsigned length)
++{
++	return rain_fts_transfer(command, NULL, data, length);
++}
++
++static bool
++rain_fts_write(uint8_t command, const uint8_t *data, unsigned length)
++{
++	return rain_fts_transfer(command, data, NULL, length);
++}
++
++static bool
++rain_fts_ready(void)
++{
++	uint8_t high, low;
++	return rain_fts_read(RAIN_FTS_REG_CHIP_HIGH, &high, 1) &&
++	    rain_fts_read(RAIN_FTS_REG_CHIP_LOW, &low, 1) &&
++	    high == 0x86 && low == 0x42;
++}
++
++static bool
++rain_fts_enter_rom(void)
++{
++	/* Only the verified panel's reset pin is toggled. Leave the rails alone. */
++	for (unsigned reset = 0; reset < 2; reset++) {
++		touch_gpio(TOUCH_PIN_RESET, 0, 3, 3, true, false);
++		touch_wait(5);
++		touch_gpio(TOUCH_PIN_RESET, 0, 3, 3, true, true);
++		touch_wait(12);
++
++		for (unsigned attempt = 0; attempt < 5; attempt++) {
++			uint8_t id[2];
++			if (!rain_fts_write(RAIN_FTS_ROM_SYNC, NULL, 0)) {
++				touch_wait(12);
++				continue;
++			}
++			touch_wait(12);
++			if (rain_fts_read(RAIN_FTS_ROM_READ_ID, id, sizeof(id)) &&
++			    id[0] == 0x86 && id[1] == 0x42) {
++				return true;
++			}
++		}
++	}
++	return false;
++}
++
++static bool
++rain_fts_verify_pram(const uint8_t *firmware, unsigned length)
++{
++	const uint8_t range[6] = {
++		0, 0, 0, (uint8_t)(length >> 16), (uint8_t)(length >> 8),
++		(uint8_t)length,
++	};
++	if (!rain_fts_write(RAIN_FTS_ROM_CHECKSUM, range, sizeof(range))) {
++		return false;
++	}
++	touch_wait(2);
++	for (unsigned i = 0; i < 100; i++) {
++		uint8_t status;
++		if (rain_fts_read(RAIN_FTS_ROM_CHECKSUM_STATUS, &status, 1) &&
++		    status == 0xa5) {
++			uint8_t reply[2];
++			uint16_t expected = 0;
++			for (unsigned j = 0; j < length; j += 2) {
++				uint16_t word = ((uint16_t)firmware[j] << 8) | firmware[j + 1];
++				expected = rain_fts_checksum_step(expected ^ word, 16);
++			}
++			return rain_fts_read(RAIN_FTS_ROM_CHECKSUM_READ, reply, sizeof(reply)) &&
++			    expected == (((uint16_t)reply[0] << 8) | reply[1]);
++		}
++		touch_wait(1);
++	}
++	return false;
++}
++
++static bool
++rain_fts_map_firmware(void)
++{
++	if (rain_fts_firmware) {
++		return true;
++	}
++	DTEntry memory_map;
++	const void *value = NULL;
++	unsigned property_size = 0;
++	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &memory_map) != kSuccess ||
++	    SecureDTGetProperty(memory_map, "TouchFTS", &value, &property_size) != kSuccess ||
++	    property_size != 2 * sizeof(uint64_t)) {
++		printf("RAIN FT8006S: no TouchFTS firmware blob\n");
++		return false;
++	}
++
++	uint64_t blob[2];
++	memcpy(blob, value, sizeof(blob));
++	if (!blob[0] || blob[1] < RAIN_FTS_FW_INFO + 4u || blob[1] > 256u * 1024u) {
++		printf("RAIN FT8006S: invalid firmware mapping\n");
++		return false;
++	}
++	flush_dcache64((addr64_t)blob[0], (uint32_t)blob[1], TRUE);
++	const vm_offset_t address = ml_io_map((vm_offset_t)blob[0], (vm_size_t)blob[1]);
++	if (!address) {
++		return false;
++	}
++	rain_fts_firmware = (const uint8_t *)address;
++	rain_fts_firmware_size = (unsigned)blob[1];
++	return true;
++}
++
++static bool
++rain_fts_load_pram(void)
++{
++	if (!rain_fts_map_firmware()) {
++		return false;
++	}
++	const uint8_t *firmware = rain_fts_firmware;
++	const unsigned length = ((unsigned)firmware[RAIN_FTS_FW_INFO] << 8) |
++	    firmware[RAIN_FTS_FW_INFO + 1];
++	const unsigned complement = ((unsigned)firmware[RAIN_FTS_FW_INFO + 2] << 8) |
++	    firmware[RAIN_FTS_FW_INFO + 3];
++	if (length < 0x120 || length > rain_fts_firmware_size || length > RAIN_FTS_MAX_PRAM ||
++	    (length & 1u) || length + complement != 0xffffu) {
++		printf("RAIN FT8006S: invalid PRAM firmware length\n");
++		return false;
++	}
++
++	if (!rain_fts_enter_rom()) {
++		printf("RAIN FT8006S: ROM ID did not match 8642\n");
++		return false;
++	}
++	for (unsigned offset = 0; offset < length;) {
++		const uint8_t address_bytes[3] = {
++			(uint8_t)(offset >> 16), (uint8_t)(offset >> 8), (uint8_t)offset,
++		};
++		const unsigned remaining = length - offset;
++		const unsigned chunk = remaining < RAIN_FTS_CHUNK ? remaining : RAIN_FTS_CHUNK;
++		if (!rain_fts_write(RAIN_FTS_ROM_ADDRESS, address_bytes, sizeof(address_bytes)) ||
++		    !rain_fts_write(RAIN_FTS_ROM_WRITE_PRAM, firmware + offset, chunk)) {
++			printf("RAIN FT8006S: PRAM write failed at %#x\n", offset);
++			return false;
++		}
++		offset += chunk;
++	}
++	if (!rain_fts_verify_pram(firmware, length)) {
++		printf("RAIN FT8006S: PRAM checksum mismatch\n");
++		return false;
++	}
++	if (!rain_fts_write(RAIN_FTS_ROM_START_PRAM, NULL, 0)) {
++		printf("RAIN FT8006S: PRAM start failed\n");
++		return false;
++	}
++	for (unsigned i = 0; i < 12; i++) {
++		touch_wait(15);
++		if (rain_fts_ready()) {
++			printf("RAIN FT8006S: firmware in RAM, controller ready\n");
++			return true;
++		}
++	}
++	printf("RAIN FT8006S: firmware started, controller did not respond\n");
++	return false;
++}
++
++static bool
++rain_fts_report(const uint8_t *packet, unsigned fit, unsigned crop)
++{
++	unsigned count = packet[1] & 0x0fu;
++	int x[TOUCH_MAX] = { 0 }, y[TOUCH_MAX] = { 0 };
++	uint32_t mask = 0, seen = 0;
++	const unsigned top = fit >= 2 ? 0u : 45u;
++	const unsigned height = fit >= 2 ? 1650u : 1559u;
++	if (count > TOUCH_MAX) {
++		return false;
++	}
++	for (unsigned i = 0; i < TOUCH_MAX; i++) {
++		const uint8_t *p = packet + 2 + i * RAIN_FTS_COORDINATES;
++		unsigned id = p[2] >> 4;
++		unsigned event = p[0] >> 6;
++		if (id == 15) {
++			break;
++		}
++		if (id >= TOUCH_MAX || event == 3 || (seen & (1u << id))) {
++			return false;
++		}
++		seen |= 1u << id;
++		if (event == 1) {
++			continue;
++		}
++		unsigned px = ((unsigned)(p[0] & 0xfu) << 8) | p[1];
++		unsigned py = ((unsigned)(p[2] & 0xfu) << 8) | p[3];
++		if (!count || px >= 720 || py >= 1650) {
++			return false;
++		}
++		int hx = (int)((px + crop) * 1125u / (720u + 2u * crop)) - 20;
++		int hy = (py < top ? 0 : (int)((py - top) * 2436u / height)) - 18;
++		x[id] = hx < 0 ? 0 : (hx > 1079 ? 1079 : hx);
++		y[id] = hy < 0 ? 0 : (hy > 2399 ? 2399 : hy);
++		mask |= 1u << id;
++	}
++	if (count && !mask) {
++		return false;
++	}
++	touch_report(mask, x, y);
++	return true;
++}
++
++static void
++rain_fts_run(void)
++{
++	uint8_t packet[RAIN_FTS_REPORT_SIZE];
++	uint32_t fit = 1, crop = 0;
++	unsigned errors = 0;
++	if (!rg.mem) {
++		printf("RAIN FT8006S: this panel requires the SE0 GPI SPI path\n");
++		return;
++	}
++	(void)PE_parse_boot_argn("sweetfb_fit", &fit, sizeof(fit));
++	if (fit == 3) {
++		crop = 10;
++		(void)PE_parse_boot_argn("sweetfb_crop", &crop, sizeof(crop));
++		if (crop > 184) {
++			crop = 0;
++		}
++	}
++	bool ready = rain_fts_ready() || rain_fts_load_pram();
++	printf("RAIN FT8006S: input %s\n", ready ? "started" : "unavailable");
++	for (;;) {
++		if (rain_panel_off) {
++			touch_report(0, st.x, st.y);
++			touch_wait(100);
++			continue;
++		}
++		if (rain_panel_woke) {
++			rain_panel_woke = 0;
++			touch_wait(25);
++			ready = rain_fts_ready() || rain_fts_load_pram();
++			errors = 0;
++		}
++		if (!ready) {
++			touch_wait(200);
++			continue;
++		}
++		if (rain_fts_read(RAIN_FTS_REG_CONTACTS, packet, sizeof(packet)) &&
++		    rain_fts_report(packet, fit, crop)) {
++			errors = 0;
++		} else if (++errors >= 10) {
++			touch_report(0, st.x, st.y);
++			ready = rain_fts_ready() || rain_fts_load_pram();
++			errors = 0;
++		}
++		touch_wait(8);
++	}
++}
