@@ -616,3 +616,5 @@ The Redmi reports fts_ts on QUP0 SE0 SPI, controller ID 8642 and a 720×1650 coo
 Patch 1057 selects FT8006S when `raintouch=2`. It reuses the Rain GPI DMA SPI transport and HID reporter. It checks SPI response CRC and contact IDs, and retries volatile PRAM bring-up after panel wake or controller loss. The boot shim supplies the handset's factory firmware as a local `TouchFTS` blob. The driver requires a matching ROM ID and PRAM checksum before starting it. No device dumps or firmware blobs are included in this repository.
 
 The target boot configuration keeps `gpu=1` and `metal=1`. The accelerated text artifact remains open. Touch functionality awaits on-device verification.
+
+Private CI run 49602757029 was cancelled in the ARM runner queue. Intel run 49605868632 was cancelled before XNU compilation, while Homebrew built updated dependencies from source. The Intel workflow uses the runner's installed jq, CMake and Ninja, passes the configured macOS version without invoking the interactive Gum menu, and compiles with Xcode directly for the first build.
