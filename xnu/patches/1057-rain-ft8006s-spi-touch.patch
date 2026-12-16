@@ -49,7 +49,7 @@ diff --git a/bsd/dev/rain_fts8006s_impl.h b/bsd/dev/rain_fts8006s_impl.h
 new file mode 100644
 --- /dev/null
 +++ b/bsd/dev/rain_fts8006s_impl.h
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,383 @@
 +/*
 + * Redmi 10C Xinli FT8006S touch panel. This file is included by
 + * sweet_touch.c and uses its QUP0 SE0 GPI SPI transport and HID reporter.
@@ -82,7 +82,7 @@ new file mode 100644
 +
 +static uint8_t rain_fts_tx[RAIN_FTS_DATA + RAIN_FTS_CHUNK + 2];
 +static uint8_t rain_fts_rx[RAIN_FTS_DATA + RAIN_FTS_CHUNK + 2];
-+static const uint8_t *rain_fts_firmware;
++static const volatile uint8_t *rain_fts_firmware;
 +static unsigned rain_fts_firmware_size;
 +
 +static uint16_t
@@ -105,7 +105,7 @@ new file mode 100644
 +}
 +
 +static bool
-+rain_fts_transfer(uint8_t command, const uint8_t *write_data, uint8_t *read_data,
++rain_fts_transfer(uint8_t command, const volatile uint8_t *write_data, uint8_t *read_data,
 +    unsigned length)
 +{
 +	if (length > RAIN_FTS_CHUNK || (length && !write_data && !read_data)) {
@@ -118,8 +118,11 @@ new file mode 100644
 +	rain_fts_tx[1] = read_data ? 0xa0 : 0;
 +	rain_fts_tx[2] = (uint8_t)(length >> 8);
 +	rain_fts_tx[3] = (uint8_t)length;
-+	if (write_data && length) {
-+		memcpy(rain_fts_tx + RAIN_FTS_DATA, write_data, length);
++	/* TouchFTS is mapped as Device memory. Keep the source reads byte-wide. */
++	if (write_data) {
++		for (unsigned i = 0; i < length; i++) {
++			rain_fts_tx[RAIN_FTS_DATA + i] = write_data[i];
++		}
 +	}
 +
 +	int error = 0;
@@ -159,7 +162,7 @@ new file mode 100644
 +}
 +
 +static bool
-+rain_fts_write(uint8_t command, const uint8_t *data, unsigned length)
++rain_fts_write(uint8_t command, const volatile uint8_t *data, unsigned length)
 +{
 +	return rain_fts_transfer(command, data, NULL, length);
 +}
@@ -217,7 +220,7 @@ new file mode 100644
 +}
 +
 +static bool
-+rain_fts_verify_pram(const uint8_t *firmware, unsigned length)
++rain_fts_verify_pram(const volatile uint8_t *firmware, unsigned length)
 +{
 +	const uint8_t range[6] = {
 +		0, 0, 0, (uint8_t)(length >> 16), (uint8_t)(length >> 8),
@@ -281,7 +284,7 @@ new file mode 100644
 +	if (!address) {
 +		return false;
 +	}
-+	rain_fts_firmware = (const uint8_t *)address;
++	rain_fts_firmware = (const volatile uint8_t *)address;
 +	rain_fts_firmware_size = (unsigned)blob[1];
 +	return true;
 +}
@@ -292,7 +295,7 @@ new file mode 100644
 +	if (!rain_fts_map_firmware()) {
 +		return false;
 +	}
-+	const uint8_t *firmware = rain_fts_firmware;
++	const volatile uint8_t *firmware = rain_fts_firmware;
 +	const unsigned length = ((unsigned)firmware[RAIN_FTS_FW_INFO] << 8) |
 +	    firmware[RAIN_FTS_FW_INFO + 1];
 +	const unsigned complement = ((unsigned)firmware[RAIN_FTS_FW_INFO + 2] << 8) |
