@@ -646,3 +646,28 @@ The 8632 image 8d38cdbc entered an alignment panic during PRAM transfer. Symboli
 The fix keeps the firmware pointer volatile through DMA packet staging and checksum reads. The SPI transfer copies the payload into the normal TX buffer with byte reads. ROM identity, packet CRC and PRAM ECC checks still apply.
 
 Intel CI run 49679282116 passed for commit 2d5ee9eb694c24a39f28964a12334f6a1580d343. The local full PRAM test with the factory firmware also passed. Disassembly of rain_fts_transfer in the built XNU confirms the staging loop uses ldrb/ldurb and strb. The verified image is ios-rain-1057-ft8006s-8632-byte-boot.img, 17,862,656 bytes, SHA-256 d1b27bbcc9efa0ded44ff9115ab3e2e98e2f1c3e2ce46dda309ad8e4dc66e18b. It keeps raintouch=2 gpu=1 metal=1. The Redmi accepted a temporary fastboot boot. The device owner confirmed that touch worked on the running image with graphics acceleration enabled.
+
+## Dual-boot preflight (2026-12-17)
+
+The installed Evolution X uses userdata. The earlier iOS image uses the same
+partition by default. Keep the existing Android data and slot assignments.
+
+`tools/prepare_rain_dualboot.py` makes a separate boot image from the exact
+tested 1057 boot image named above. It verifies the source SHA-256 and changes
+only its SWEETXNU command line. The selected root is the exact GPT label
+`iosroot` on UFS LUN 0, with block writes, root writes and the persistent
+console ring disabled. The driver returns an error if that label is absent.
+The tool does no device I/O and refuses to replace an output file. Kernel,
+device tree, local touch blob and graphics settings stay byte-for-byte intact.
+
+After confirming the current partition layout and the availability of the saved
+HFS+ image, use the probe to verify root discovery and mounting from a dedicated
+partition. The saved 16 GiB image and future write-mode console ring need their
+own capacity. A read-only root can limit userspace startup. The `--audio`
+option selects the existing ADSP playback path for a follow-up check. Playback
+through the iOS UI also depends on the audio HAL in the HFS+ image.
+
+Local verification used six synthetic-image tests for target selection, write
+flags, audio selection and invalid images. The saved input and hardware were
+unavailable during this check. No real boot, audio test, partitioning, or new
+CI run was performed.
