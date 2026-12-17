@@ -685,3 +685,7 @@ access ADSP firmware without mounting a usable iOS root. It requests a
 two-second chime with RX2 gain set to -18 dB. Fastboot accepted temporary boot
 of this image and Windows saw the Sweet iOS USB Ethernet device. Seven synthetic
 image tests passed. No new macOS CI run was needed.
+
+The device owner did not hear the test chime at -18 dB. USB enumeration alone
+therefore does not confirm speaker output. The phone returned through Fastboot
+and the Evolution X Android ADB shell was reachable again on slot A.
