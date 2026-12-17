@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make a read-only iosroot probe from the tested Redmi 10C boot image."""
+"""Make a read-only root or speaker probe from the tested Redmi 10C boot image."""
 
 import argparse
 import hashlib
@@ -52,7 +52,7 @@ def cmdline_offset(image):
     return payload + CMDLINE_OFFSET
 
 
-def retarget(image, *, audio=False):
+def retarget(image, *, audio=False, speaker_test=False):
     offset = cmdline_offset(image)
     end = offset + CMDLINE_SIZE
     raw_args, terminator, padding = image[offset:end].partition(b"\0")
@@ -63,7 +63,13 @@ def retarget(image, *, audio=False):
     if [arg for arg in args if arg.partition("=")[0] == "rd"] != ["rd=ufsroot0"]:
         raise ValueError("expected the original ufsroot0 boot argument")
 
-    settings = ROOT_ARGS | ({"adsp": "1"} if audio else {})
+    settings = ROOT_ARGS.copy()
+    if audio or speaker_test:
+        settings["adsp"] = "1"
+    if speaker_test:
+        # Initialize the UFS driver from an existing label so ADSP can read its firmware.
+        # The cust partition is read-only and has no iOS root to boot.
+        settings.update(ufsroot="cust", adsp_tone="2", adsp_vol="-18")
     args = [arg for arg in args if arg.partition("=")[0] not in settings]
     args.extend(f"{key}={value}" for key, value in settings.items())
     cmdline = " ".join(args).encode("ascii")
@@ -76,13 +82,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="tested 1057 FT8006S byte boot image")
     parser.add_argument("output", type=Path, help="new file for the iosroot probe")
-    parser.add_argument("--audio", action="store_true", help="enable the existing ADSP audio path")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--audio", action="store_true", help="enable the existing ADSP audio path")
+    mode.add_argument("--speaker-test", action="store_true", help="play a 2-second chime without an iOS root")
     args = parser.parse_args()
     try:
         source = args.source.read_bytes()
         if hashlib.sha256(source).hexdigest() != SOURCE_SHA256:
             raise ValueError("SHA-256 does not match the tested Redmi 10C boot image")
-        image = retarget(source, audio=args.audio)
+        image = retarget(source, audio=args.audio, speaker_test=args.speaker_test)
         with args.output.open("xb") as output:
             output.write(image)
     except (OSError, ValueError) as error:

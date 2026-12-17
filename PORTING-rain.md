@@ -667,7 +667,21 @@ own capacity. A read-only root can limit userspace startup. The `--audio`
 option selects the existing ADSP playback path for a follow-up check. Playback
 through the iOS UI also depends on the audio HAL in the HFS+ image.
 
-Local verification used six synthetic-image tests for target selection, write
-flags, audio selection and invalid images. The saved input and hardware were
-unavailable during this check. No real boot, audio test, partitioning, or new
-CI run was performed.
+On 2026-12-18, the saved boot input passed the pinned SHA-256 check and the saved
+16 GiB HFS+ image matched its recorded hash. The HFS+ catalog contains
+RedwoodAudio.driver and VirtualAudio.plugin. The boot probes are alongside the
+backups on the owner's PC:
+- ios-rain-iosroot-ro-boot.img: `69e8c171e976de0be9b82c73b3adfb4f67b36643206ff1c6d3963aef71b40357`
+- ios-rain-iosroot-ro-audio-boot.img: `783cddbcb30a8d9bf0b2b063ea500f49a48aa2c07f3ffea82243a782c35592d2`
+- ios-rain-speaker-test-ro-boot.img: `9384a93da1f1e84232ba843488d562964bf41a9d0ccc7ddb7a7d1063af5e2578`
+
+ADB confirmed Evolution X on slot A with encrypted F2FS and 86 GiB available
+inside userdata. Fastboot reported a 2 GiB cust, userdata at 0x1990bd3000 bytes,
+and no iosroot. The HFS+ image does not fit cust. A dual-boot install is blocked
+pending a separate volume. No partition data or slot assignments were changed.
+
+The separate `--speaker-test` mode selects cust read-only so the UFS driver can
+access ADSP firmware without mounting a usable iOS root. It requests a
+two-second chime with RX2 gain set to -18 dB. Fastboot accepted temporary boot
+of this image and Windows saw the Sweet iOS USB Ethernet device. Seven synthetic
+image tests passed. No new macOS CI run was needed.

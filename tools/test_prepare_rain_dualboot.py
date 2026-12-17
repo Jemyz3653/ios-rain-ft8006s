@@ -45,6 +45,13 @@ class DualBootProbeTest(unittest.TestCase):
             b"rd=ufsroot0 ufsroot=iosroot ufsrw=0 rootrw=0 sweetlog=0 adsp=1".split(),
         )
 
+    def test_speaker_chime_uses_read_only_cust(self):
+        original = boot_image(b"rd=ufsroot0 ufsroot=userdata adsp_tone=10 adsp_vol=0")
+        self.assertEqual(
+            options(retarget(original, speaker_test=True)),
+            b"rd=ufsroot0 ufsroot=cust ufsrw=0 rootrw=0 sweetlog=0 adsp=1 adsp_tone=2 adsp_vol=-18".split(),
+        )
+
     def test_refuses_unexpected_root_device(self):
         with self.assertRaisesRegex(ValueError, "original ufsroot0"):
             retarget(boot_image(b"rd=md0"))
