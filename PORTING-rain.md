@@ -689,3 +689,20 @@ image tests passed. No new macOS CI run was needed.
 The device owner did not hear the test chime at -18 dB. USB enumeration alone
 therefore does not confirm speaker output. The phone returned through Fastboot
 and the Evolution X Android ADB shell was reachable again on slot A.
+
+
+## Physical storage check (2026-12-18)
+
+A temporary TWRP boot exposed the UFS partition geometry. LUN 0 has 29,644,800
+logical 4 KiB sectors. The primary and backup GPT entry arrays match. All
+usable sectors, LBAs 6 through 29,644,794 inclusive, are occupied by the
+existing partitions with no gaps. The final partition, userdata, is
+102.26 GiB. Fastboot's 2 GiB cust and the 8.5 GiB Android super volume cannot
+hold the saved 16 GiB HFS+ image. Its volume header reports 11.69 GiB allocated.
+
+Evolution X fstab enables both file and metadata encryption with wrapped keys.
+The Windows drives had 6.5 GiB and 6.2 GiB available, respectively. A
+non-destructive resize path for this device has not been validated. Matching
+primary and secondary GPT backups were saved beside the iOS restore notes
+on the owner's PC. No partition boundaries, contents, or slot assignments
+were changed. Evolution X was reachable over ADB again after reboot.
