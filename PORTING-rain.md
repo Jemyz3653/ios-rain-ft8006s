@@ -723,3 +723,17 @@ a local QCOW2 copy. VLC 3.6.4 was verified against VideoLAN's download checksum
 and added to a local overlay against the untouched 16 GiB base image. Eight
 loader tests passed. No phone serials, system images, IPA files, or GPT dumps
 are included in the repository.
+
+
+Fastboot completed all 47 sparse writes to iosroot, exit 0. A separate QEMU
+overlay holds VLC 3.6.4 and the device owner's Block Blast 4.2.2 IPA. Both
+main executables had arm64 slices with cryptid 0. The overlay passed
+qemu-img check and produced eight before/after-hashed delta ranges. The
+delta is staged on the PC. No app execution has been verified.
+
+The next temporary TWRP launch stalled while sending its image. No recovery
+ADB became available and Fastboot's USB interface returned an unreadable
+serial; getvar product failed with a host USB write error. The GPT and
+iosroot flash were completed before this USB failure. userdata formatting,
+the Evolution X fstab change, applying the app delta, and boot tests still
+need recovery access. The original boot slot remains A.
