@@ -706,3 +706,20 @@ non-destructive resize path for this device has not been validated. Matching
 primary and secondary GPT backups were saved beside the iOS restore notes
 on the owner's PC. No partition boundaries, contents, or slot assignments
 were changed. Evolution X was reachable over ADB again after reboot.
+
+## Separate Android and iOS partitions
+
+After the owner approved the GPT change, the tested LUN 0 plan was validated
+with sgdisk on a 4 KiB-sector sparse loop device. The device's existing GPT
+shape was retained. Both on-device GPT copies matched the staged copies after
+writing and Fastboot reported 78.26 GiB userdata and 24.00 GiB iosroot.
+
+`prepare_rain_gpt.py` generates GPT copies from the recorded original pair
+without talking to the phone. `prepare_rain_dualboot.py --writable` targets
+iosroot only, leaving the persistent log off. `prepare_rain_fstab.py` removes
+encryption options from the exact Evolution X /data record without changing
+other mounts. `prepare_rain_hfs_delta.py` stages checksummed HFS+ changes from
+a local QCOW2 copy. VLC 3.6.4 was verified against VideoLAN's download checksum
+and added to a local overlay against the untouched 16 GiB base image. Eight
+loader tests passed. No phone serials, system images, IPA files, or GPT dumps
+are included in the repository.

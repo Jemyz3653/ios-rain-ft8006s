@@ -52,6 +52,15 @@ class DualBootProbeTest(unittest.TestCase):
             b"rd=ufsroot0 ufsroot=cust ufsrw=0 rootrw=0 sweetlog=0 adsp=1 adsp_tone=2 adsp_vol=-18".split(),
         )
 
+    def test_writes_are_only_enabled_for_iosroot(self):
+        image = boot_image(b"rd=ufsroot0 ufsroot=userdata sweetlog=1")
+        self.assertEqual(
+            options(retarget(image, writable=True)),
+            b"rd=ufsroot0 ufsroot=iosroot ufsrw=1 rootrw=1 sweetlog=0".split(),
+        )
+        with self.assertRaisesRegex(ValueError, "must remain read-only"):
+            retarget(image, writable=True, speaker_test=True)
+
     def test_refuses_unexpected_root_device(self):
         with self.assertRaisesRegex(ValueError, "original ufsroot0"):
             retarget(boot_image(b"rd=md0"))

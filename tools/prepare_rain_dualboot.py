@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make a read-only root or speaker probe from the tested Redmi 10C boot image."""
+"""Prepare the tested Redmi 10C boot image for a dedicated iOS partition."""
 
 import argparse
 import hashlib
@@ -52,7 +52,9 @@ def cmdline_offset(image):
     return payload + CMDLINE_OFFSET
 
 
-def retarget(image, *, audio=False, speaker_test=False):
+def retarget(image, *, audio=False, speaker_test=False, writable=False):
+    if speaker_test and writable:
+        raise ValueError("speaker-test mode must remain read-only")
     offset = cmdline_offset(image)
     end = offset + CMDLINE_SIZE
     raw_args, terminator, padding = image[offset:end].partition(b"\0")
@@ -64,6 +66,8 @@ def retarget(image, *, audio=False, speaker_test=False):
         raise ValueError("expected the original ufsroot0 boot argument")
 
     settings = ROOT_ARGS.copy()
+    if writable:
+        settings.update(ufsrw="1", rootrw="1")
     if audio or speaker_test:
         settings["adsp"] = "1"
     if speaker_test:
@@ -85,12 +89,13 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--audio", action="store_true", help="enable the existing ADSP audio path")
     mode.add_argument("--speaker-test", action="store_true", help="play a 2-second chime without an iOS root")
+    parser.add_argument("--writable", action="store_true", help="permit writes to iosroot only")
     args = parser.parse_args()
     try:
         source = args.source.read_bytes()
         if hashlib.sha256(source).hexdigest() != SOURCE_SHA256:
             raise ValueError("SHA-256 does not match the tested Redmi 10C boot image")
-        image = retarget(source, audio=args.audio, speaker_test=args.speaker_test)
+        image = retarget(source, audio=args.audio, speaker_test=args.speaker_test, writable=args.writable)
         with args.output.open("xb") as output:
             output.write(image)
     except (OSError, ValueError) as error:
