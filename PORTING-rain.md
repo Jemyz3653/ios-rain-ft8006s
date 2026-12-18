@@ -765,3 +765,11 @@ Evolution X splash; the PC subsequently detected the Android MTP and ADB
 interfaces. ADB's transport is present but the shell service answers
 error: closed. The end of Android's setup and its runtime encryption state
 remain to be confirmed.
+
+
+The owner confirmed that Evolution X reached Android's first-run setup on
+slot A after the return from iOS. /data was formatted and read back as raw
+F2FS before that boot, and the slot-A fstab contains no /data encryption
+options. Runtime Android encryption properties were not confirmed through
+ADB during setup. A Windows Fastboot selection script is saved on the
+owner's PC. Android remains the normal power-on target.
