@@ -752,3 +752,16 @@ for F2FS on sda16 and for the metadata filesystem. The raw userdata
 superblock now carries the F2FS magic. The subsequent fastboot boot of the
 writable iosroot launcher succeeded and the host detected Sweet iOS USB
 Ethernet. Android and the app user interfaces have yet to be verified.
+
+
+The owner confirmed that iOS reached the UI from iosroot, both apps were
+present, and VLC opened. Block Blast 4.2.2 exits at its loading screen.
+The IPA's arm64 main executable has execute permissions and neither it nor
+the inspected embedded arm64 libraries reported a nonzero cryptid.
+No runtime crash report has been collected.
+
+Fastboot rebooted into the original Android slot A. The owner observed the
+Evolution X splash; the PC subsequently detected the Android MTP and ADB
+interfaces. ADB's transport is present but the shell service answers
+error: closed. The end of Android's setup and its runtime encryption state
+remain to be confirmed.
