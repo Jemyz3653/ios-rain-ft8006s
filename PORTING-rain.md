@@ -737,3 +737,18 @@ serial; getvar product failed with a host USB write error. The GPT and
 iosroot flash were completed before this USB failure. userdata formatting,
 the Evolution X fstab change, applying the app delta, and boot tests still
 need recovery access. The original boot slot remains A.
+
+
+After the owner re-entered Fastboot, a new temporary TWRP launch completed.
+Recovery confirmed userdata at 84,031,668,224 bytes and iosroot at
+25,770,831,872 bytes. All eight VLC and Block Blast delta ranges passed their
+original-data checks and the post-write hashes on iosroot. The previously
+saved base image was unchanged.
+
+The slot-A vendor fstab was edited in place to remove only /data encryption
+options. Its post-write SHA-256 matched the staged config and its SELinux
+label remained vendor_configs_file. TWRP Format Data completed with RC=0
+for F2FS on sda16 and for the metadata filesystem. The raw userdata
+superblock now carries the F2FS magic. The subsequent fastboot boot of the
+writable iosroot launcher succeeded and the host detected Sweet iOS USB
+Ethernet. Android and the app user interfaces have yet to be verified.
